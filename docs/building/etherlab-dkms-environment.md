@@ -34,10 +34,20 @@ source directory or the kernel's own `Module.symvers`.
 ## Setup-hold private layout gate
 
 Setup-hold must write EtherLab's internal `requested_state` because public
-`ecrt` does not export a request-AL API. Offsets live in
-`kernel/elc_etherlab_layout.h` and are **compile-checked** against EtherLab
-private headers whenever `ETHERLAB_SOURCE/master/slave_config.h` exists
-(normal DKMS source layout: parent of `ETHERLAB_INCLUDE`).
+`ecrt` does not export a request-AL API.
+
+When EtherLab **sources** are available (normal DKMS source layout:
+`ETHERLAB_SOURCE/master/slave_config.h` exists), `elc_etherlab_layout_check.c`
+is linked into the module and reaches `ec_slave_config->slave` and
+`slave->requested_state` through the real struct definitions. No offset is
+used at runtime on that path, so a future EtherLab layout change cannot
+silently mis-write. The same unit asserts the measured offsets, so the
+header-only fallback cannot go stale unnoticed.
+
+When only `ecrt.h` and `Module.symvers` are installed, the static inline
+fallback in `kernel/elc_etherlab_layout.h` uses measured offsets selected by
+the `EC_HAVE_PDO_MODE` feature macro (EtherLab 1.7+) with a build warning that
+the gate is off.
 
 | Check | Command | Failure mode |
 |---|---|---|
@@ -45,11 +55,50 @@ private headers whenever `ETHERLAB_SOURCE/master/slave_config.h` exists
 | Gate still bites | same test, wrong-offset subcase | Deliberately broken constant must fail to compile |
 | Semantic hold | `ELC_MOTION_INHIBITED=YES ./tools/elc_test_setup_hold.sh` | Slave not PREOP under hold / not OP after release |
 
-On plant hosts with only `ecrt.h` and `Module.symvers` (no `master/*.h`),
-the module still builds but prints a warning and **cannot** compile-check
-layout. Prefer building against full EtherLab sources so the gate is always
-on. After any EtherLab upgrade: run `make test-etherlab-layout` before
-shipping; if it fails, re-measure offsets and re-prove setup-hold on hardware.
+Prefer building against full EtherLab sources so the gate is always on. After
+any EtherLab upgrade: run `make test-etherlab-layout` before shipping; if it
+fails, re-measure the fallback offsets and re-prove setup-hold on hardware.
+
+## EtherLab 1.7 compatibility
+
+Verified 2026-12-05 by building EtherLab 1.6.9 (`b709e58`) and `stable-1.7`
+(`b51e2bb`) from source against Linux 6.12.117 headers and building this
+module against each, both with EtherLab sources and with `ecrt.h` only.
+
+| Subject | 1.6.9 | 1.7.x |
+|---|---|---|
+| Public `ecrt.h` | baseline | Additive only (`ecrt_master_sii_caching()`, `ecrt_slave_config_pdo_mode()`, `EC_HAVE_SII_CACHING`, `EC_HAVE_PDO_MODE`); no changed signatures |
+| `ec_slave_config_t.slave` | 40 | 48 (two `ec_pdo_mode_t` fields inserted before it) |
+| `ec_slave_t.requested_state` / `error_flag` | 128 / 136 | 128 / 136 |
+| `no_llseek` | present | still present in EtherLab code; Linux 6.12 removed it from the kernel, handled by `ELC_FOP_LLSEEK` |
+
+Mailbox changes in 1.7 (runtime review; no hardware evidence yet):
+
+- one receive state machine per slave, shared by CoE, FoE, SoE, EoE and VoE,
+  with mailbox buffers allocated once per slave and protocols able to run
+  concurrently;
+- the mailbox read lock is released on every abort and timeout path and is
+  usable in realtime context;
+- mailbox error responses (`MBXERR_*`) are delivered to the protocol state
+  machine, so a CoE transfer reports an SDO abort code or `-EPROTO` instead of
+  running into a timeout;
+- mailboxes are cleared after a rescan, and a ratelimited warning is emitted
+  if a response is overwritten before its request fetched it.
+
+This module uses only CoE through the blocking `ecrt_master_sdo_download()` /
+`ecrt_master_sdo_upload()` calls, so it does not rely on single-protocol
+mailbox ownership. The practical effect is that aborted setup or upload
+transfers surface their abort code, and a failed transfer should no longer
+leave the per-slave mailbox read lock held until the next re-scan.
+
+Distributed clocks: 1.7 pre-fills the sync datagram with the application time,
+so DC slaves in front of the reference clock are no longer disturbed by a zero
+system time, and the frame-order limitation is documented. Keep the reference
+clock at or before the first DC-synchronised slave.
+
+Not adopted: `ecrt_slave_config_pdo_mode()` and `ecrt_master_sii_caching()`
+are available but unused. Enabling them would change scan/configuration
+mailbox traffic and belongs to a separate user-space-policy change.
 
 ## Confirmed external API
 

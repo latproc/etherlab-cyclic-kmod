@@ -1628,20 +1628,12 @@ elc_find_slave_by_position(struct elc_file *ctx, u16 position)
 
 /*
  * Request an application-layer state on the EtherLab slave attached to a
- * configuration. See ELC_EC_*_OFFSET comments at file scope.
+ * configuration. Public ecrt has no request-AL API; see
+ * elc_etherlab_layout.h for the direct-struct and header-only build paths.
  */
 static void elc_ec_request_slave_al(ec_slave_config_t *sc, u8 al_state)
 {
-	u8 *slave;
-
-	if (!sc)
-		return;
-	slave = *(u8 **)((u8 *)sc + ELC_EC_SC_SLAVE_OFFSET);
-	if (!slave)
-		return;
-	*(unsigned int *)(slave + ELC_EC_SLAVE_REQUESTED_STATE_OFFSET) =
-		al_state;
-	*(unsigned int *)(slave + ELC_EC_SLAVE_ERROR_FLAG_OFFSET) = 0;
+	elc_etherlab_slave_request_al(elc_etherlab_sc_slave(sc), al_state);
 }
 
 static void elc_setup_hold_apply_slave(struct elc_slave_node *slave)
@@ -4928,7 +4920,7 @@ static const struct file_operations elc_fops = {
 	.release = elc_release,
 	.unlocked_ioctl = elc_ioctl,
 	ELC_FOP_COMPAT_IOCTL
-	.llseek = no_llseek,
+	ELC_FOP_LLSEEK
 };
 
 static struct miscdevice elc_miscdev = {

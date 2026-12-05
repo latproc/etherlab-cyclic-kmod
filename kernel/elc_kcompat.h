@@ -112,4 +112,20 @@ static long elc_compat_ioctl(struct file *file, unsigned int cmd,	\
 
 #endif
 
+/* ---- file operations --------------------------------------------------- */
+
+/*
+ * no_llseek() was removed in Linux 6.12. vfs_llseek() falls back to its
+ * semantics when .llseek is NULL, so omit the initializer there.
+ */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+
+#define ELC_FOP_LLSEEK
+
+#else
+
+#define ELC_FOP_LLSEEK .llseek = no_llseek,
+
+#endif
+
 #endif /* ELC_KCOMPAT_H */

@@ -47,8 +47,8 @@ echo "  ETHERLAB_INCLUDE=$ETHERLAB_INCLUDE"
 echo "  ETHERLAB_SOURCE=$ETHERLAB_SOURCE"
 echo "  expected offsets: sc.slave=$(
 	sed -n 's/^#define ELC_EC_SC_SLAVE_OFFSET[[:space:]]*//p' \
-		kernel/elc_etherlab_layout.h | head -1
-) requested_state=$(
+		kernel/elc_etherlab_layout.h | paste -sd/ -
+) (1.6.x/1.7.x; selected via EC_HAVE_PDO_MODE) requested_state=$(
 	sed -n 's/^#define ELC_EC_SLAVE_REQUESTED_STATE_OFFSET[[:space:]]*//p' \
 		kernel/elc_etherlab_layout.h | head -1
 ) error_flag=$(

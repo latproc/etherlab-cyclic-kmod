@@ -295,6 +295,12 @@ Keep this section concise. Historical milestones and validation evidence are in
 testing, safety, and build documents.
 
 - Current API: 0.19.
+- EtherLab 1.6.x and 1.7 are both compile-verified (2026-12-05, kernel 6.12.117
+  headers, source and header-only builds). Setup-hold uses direct private
+  struct access when EtherLab sources are present; the measured offset
+  fallback is version-selected and still offsetof-asserted. 1.7 has no
+  hardware acceptance yet. See
+  `docs/building/etherlab-dkms-environment.md` § EtherLab 1.7 compatibility.
 - API 0.19 setup-hold: `ELC_IOC_SETUP_HOLD_{BEGIN,RELEASE,STATUS}`,
   `ELC_CAP_SETUP_HOLD`, per-slave `setup_hold_active`. Holds re-assert PREOP
   or SAFEOP against EtherLab post-scan OP promotion; default 30 s timeout;

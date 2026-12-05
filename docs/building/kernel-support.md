@@ -32,7 +32,10 @@ Today kcompat covers:
 
 - required headers that are not transitive on older trees (`slab`, `mm`, …);
 - `elc_set_fifo_priority()` (`sched_setattr_nocheck` vs `sched_setscheduler_nocheck`);
-- `ELC_DEFINE_COMPAT_IOCTL` / `ELC_FOP_COMPAT_IOCTL` (pre-5.0 `compat_ptr_ioctl`).
+- `ELC_DEFINE_COMPAT_IOCTL` / `ELC_FOP_COMPAT_IOCTL` (pre-5.0 `compat_ptr_ioctl`);
+- `ELC_FOP_LLSEEK` — `no_llseek` was removed in Linux 6.12; at and after
+  6.12 the `.llseek` initializer is omitted and `vfs_llseek()` applies the
+  same no-seek semantics when `.llseek` is NULL.
 
 ## Adding a new interface or feature
 

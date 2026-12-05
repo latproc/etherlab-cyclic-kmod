@@ -169,7 +169,10 @@ detection is ambiguous.
 support it. Version differences go in `kernel/elc_kcompat.h`. The recorded
 **hardware acceptance** target is still Debian RT `6.1.0-49-rt-amd64` with
 EtherLab DKMS 1.6.9; older RT (for example 4.19 + source EtherLab) is
-supported for build and is validated progressively. Exact paths and overrides:
+supported for build and is validated progressively. Source builds against
+**EtherLab 1.7** are compile-verified (see the compatibility table in
+[EtherLab build environment](docs/building/etherlab-dkms-environment.md#etherlab-17-compatibility));
+1.7 has not yet had hardware acceptance. Exact paths and overrides:
 [EtherLab build environment](docs/building/etherlab-dkms-environment.md).
 
 ## Build and install
