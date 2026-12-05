@@ -361,6 +361,9 @@ layout is stable across a changed configuration.
   kernel/user-space responsibilities.
 - [Safety and failure behavior](docs/safety-and-failure-behaviour.md) —
   failure responses and acceptance limits.
+- [Talk brief — Everything Open 2027](docs/talks/everything-open-2027.md) —
+  the problem, the kernel/userspace boundary, the measured evidence, and the
+  EtherLab 1.6 → 1.7 transition.
 - [Current architecture review](docs/architecture-review-2026-07-24.md) —
   completed evidence and open gates.
 - [Implementation plan](Implementation_Plan.md) — authoritative roadmap and
