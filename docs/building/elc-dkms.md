@@ -120,7 +120,7 @@ if two copies exist; remove one before using the other.
 ## Versioning
 
 DKMS package version tracks `LIB_VERSION` in the top-level Makefile
-(currently `0.19.0`, aligned with UAPI major.minor). Bumping
+(currently `0.20.0`, aligned with UAPI major.minor). Bumping
 `LIB_VERSION_MINOR` and regenerating `dkms.conf` is required for a new DKMS
 package version; remove the old DKMS package before installing a different
 version if both would claim the same module names.

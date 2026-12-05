@@ -12,7 +12,7 @@ The transport contains no machine, servo, CiA 402, XML, or control-system
 policy. Those decisions remain in user space, so the same module can support
 different devices and control systems without recompiling kernel code.
 
-> **Development status:** experimental API 0.19. The standalone documentation
+> **Development status:** experimental API 0.20. The standalone documentation
 > gate passes, but the kernel-safety and production timing gates remain open.
 > Kernel faults can crash the host and EtherCAT outputs can move machinery.
 > Always use the site's hardware safety and commissioning procedures.
@@ -54,6 +54,12 @@ putting application policy in the kernel:
 - **Setup hold (API 0.19):** client-initiated PREOP/SAFEOP inhibit for selected
   positions or domains while cyclic is active, so ordered setup CoE can finish
   without racing EtherLab OP promotion; timeout and control-fd force-release.
+- **PDO traffic policy (API 0.20, EtherLab 1.7+):** per-slave PDO handling
+  mode; `WRITE_IF_DIFFERENT` keeps the scan readback but skips the destructive
+  assignment/mapping rewrite when nothing changed. Absent on EtherLab 1.6
+  builds, where a non-default request is refused.
+- **SII cache control (API 0.20, EtherLab 1.7+):** optional `sii_caching`
+  module parameter selects the EtherLab 1.7 SII page cache key; off by default.
 - **Hang-failsafe lease (API 0.18):** optional wall-time or cycle budget;
   successful publish/arm refill the budget so a hung controller cannot keep
   last motion outputs without high-rate renew ioctls.
@@ -83,7 +89,7 @@ putting application policy in the kernel:
 The design is also being prepared for optional delegated domain controllers:
 one process may own ordinary machine I/O while a dedicated motion service owns
 a drive domain. There will still be one EtherLab master and one cyclic kernel
-timeline. This delegation is planned, not part of API 0.19.
+timeline. This delegation is planned, not part of API 0.20.
 
 ```text
               user-space configuration and controllers
@@ -118,11 +124,12 @@ Details: [operator guide](docs/operator-guide.md#main-link-without-control-owner
 
 ## What is implemented?
 
-API 0.19 currently includes:
+API 0.20 currently includes:
 
 - exclusive EtherLab master lifecycle and raw bus discovery;
 - ordered typed setup SDOs;
 - setup-hold (PREOP/SAFEOP inhibit while cyclic may be active);
+- per-slave PDO handling mode and optional SII caching on EtherLab 1.7+ builds;
 - transactional slave, Sync Manager, PDO, entry, DC, and domain setup;
 - implicit single-domain compatibility and explicit multi-domain layouts;
 - configurable cyclic pumping, copied process-image exchange, and optional

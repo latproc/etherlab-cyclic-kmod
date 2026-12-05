@@ -16,14 +16,15 @@ decisions, risks, commands, or next steps change.
 
 - Current phase: standalone Phase 3 hardening after the first architecture
   review. IOD integration remains blocked.
-- Current UAPI is 0.19. It covers discovery, ordered setup SDOs, declarative
+- Current UAPI is 0.20. It covers discovery, ordered setup SDOs, declarative
   PDO/DC configuration, domain registration, cyclic pumping, copied input and
   masked output images, explicit arm/disarm, health, timing/DC statistics, and
   per-configured-slave validity, coherent cycle timing, capability discovery,
   interruptible cycle notification, acknowledged disarmed period updates,
   hang-failsafe output leases with publish/arm renew and optional timeout_ms,
-  and setup-hold (PREOP/SAFEOP inhibit for client setup CoE while cyclic is
-  active, with timeout and control-fd force-release).
+  setup-hold (PREOP/SAFEOP inhibit for client setup CoE while cyclic is
+  active, with timeout and control-fd force-release), and EtherLab-1.7-only
+  per-slave PDO handling mode plus SII cache control.
 - Target is Debian RT kernel `6.1.0-49-rt-amd64` with EtherLab DKMS 1.6.9.
   Exact build artifacts are documented. Multi-kernel policy: support kernels
   where EtherLab builds (compile floor ≥ 4.19); keep shims only in
@@ -294,13 +295,19 @@ Keep this section concise. Historical milestones and validation evidence are in
 `docs/project-history.md`; focused details belong in the relevant design,
 testing, safety, and build documents.
 
-- Current API: 0.19.
+- Current API: 0.20.
 - EtherLab 1.6.x and 1.7 are both compile-verified (2026-12-05, kernel 6.12.117
   headers, source and header-only builds). Setup-hold uses direct private
   struct access when EtherLab sources are present; the measured offset
   fallback is version-selected and still offsetof-asserted. 1.7 has no
   hardware acceptance yet. See
   `docs/building/etherlab-dkms-environment.md` § EtherLab 1.7 compatibility.
+- API 0.20 PDO handling mode: `ELC_IOC_CONFIG_SET_PDO_MODE`,
+  `ELC_CAP_PDO_MODE`, per-slave `assign_mode`/`config_mode` applied in
+  CONFIG_APPLY. `WRITE_IF_DIFFERENT` is the supported traffic reduction;
+  `FIXED`/`WRITE` remove EtherLab's live-map verification. `ELC_CAP_SII_CACHING`
+  reports the `sii_caching` module parameter. Both exist only on builds against
+  EtherLab 1.7+; a non-default pdo mode is refused with `-EOPNOTSUPP` on 1.6.
 - API 0.19 setup-hold: `ELC_IOC_SETUP_HOLD_{BEGIN,RELEASE,STATUS}`,
   `ELC_CAP_SETUP_HOLD`, per-slave `setup_hold_active`. Holds re-assert PREOP
   or SAFEOP against EtherLab post-scan OP promotion; default 30 s timeout;

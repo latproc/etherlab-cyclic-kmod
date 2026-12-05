@@ -2,7 +2,7 @@
 
 ## Status
 
-The current experimental API is 0.19. Configured-bus health reporting, sticky
+The current experimental API is 0.20. Configured-bus health reporting, sticky
 fault/re-arm status, topology-derived output ownership, copied output shadows,
 and generation/sequence arm gates are in place. Per-domain WC/validity and
 per-configured-slave online/operational/AL state and data validity are

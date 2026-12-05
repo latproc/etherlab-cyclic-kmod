@@ -54,7 +54,7 @@ need_root() {
 	fi
 }
 
-# LIB_VERSION from Makefile (e.g. 0.19.0).
+# LIB_VERSION from Makefile (e.g. 0.20.0).
 lib_version() {
 	local v
 	v="$(cd "${ELC_SRC}" && make -s --no-print-directory -f Makefile \

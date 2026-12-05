@@ -96,9 +96,25 @@ so DC slaves in front of the reference clock are no longer disturbed by a zero
 system time, and the frame-order limitation is documented. Keep the reference
 clock at or before the first DC-synchronised slave.
 
-Not adopted: `ecrt_slave_config_pdo_mode()` and `ecrt_master_sii_caching()`
-are available but unused. Enabling them would change scan/configuration
-mailbox traffic and belongs to a separate user-space-policy change.
+Adopted in API 0.20, compile-gated on the 1.7 feature macros so 1.6 builds
+compile the calls out:
+
+- `ecrt_slave_config_pdo_mode()` — per-slave policy via
+  `ELC_IOC_CONFIG_SET_PDO_MODE` (`ELC_CAP_PDO_MODE`).
+  `WRITE_IF_DIFFERENT` keeps the scan readback and skips the destructive
+  assignment/mapping rewrite when nothing changed; `FIXED`/`WRITE` are exposed
+  but remove that verification. The scan-side suppression only applies to a
+  slave scanned after the configuration exists, so on a normal
+  request/configure/activate start the write behaviour is what changes.
+- `ecrt_master_sii_caching()` — the `sii_caching` module parameter
+  (`ELC_CAP_SII_CACHING`), applied after `ecrt_master_activate()`. The cache
+  and setting last for the master's lifetime and affect later rescans and
+  application starts, not the initial idle scan. Nonzero on a 1.6 build fails
+  module load instead of being ignored.
+
+Neither substitution changes 1.6 behaviour: `EC_HAVE_PDO_MODE` and
+`EC_HAVE_SII_CACHING` are absent from 1.6 `ecrt.h`, the capability bits are
+not reported, and a requested non-default PDO mode returns `EOPNOTSUPP`.
 
 ## Confirmed external API
 

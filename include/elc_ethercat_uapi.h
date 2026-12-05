@@ -18,7 +18,7 @@
 #endif
 
 #define ELC_API_VERSION_MAJOR 0U
-#define ELC_API_VERSION_MINOR 19U
+#define ELC_API_VERSION_MINOR 20U
 
 #define ELC_CYCLE_PERIOD_MIN_NS 100000U
 #define ELC_CYCLE_PERIOD_MAX_NS 1000000000U
@@ -57,6 +57,17 @@
 #define ELC_CAP_OUTPUT_LEASE_PUBLISH_RENEW (1ULL << 9)
 /* API 0.19: hold configured slaves in PREOP/SAFEOP for setup CoE. */
 #define ELC_CAP_SETUP_HOLD (1ULL << 10)
+/*
+ * API 0.20: per-slave PDO handling mode (ELC_IOC_CONFIG_SET_PDO_MODE).
+ * Reported only by builds against EtherLab 1.7 or later.
+ */
+#define ELC_CAP_PDO_MODE (1ULL << 11)
+/*
+ * API 0.20: the EtherLab 1.7 SII page cache can be enabled with the
+ * elc_ethercat sii_caching module parameter. Reported only by builds against
+ * EtherLab 1.7 or later; there is no runtime ioctl.
+ */
+#define ELC_CAP_SII_CACHING (1ULL << 12)
 
 /* Setup-hold scope (ELC_IOC_SETUP_HOLD_*). */
 enum elc_setup_hold_scope {
@@ -86,6 +97,39 @@ enum elc_watchdog_mode {
 	ELC_WD_DISABLE = 2,
 };
 
+/*
+ * Per-slave PDO handling mode (API 0.20 / ELC_CAP_PDO_MODE).
+ *
+ * EtherLab reads a slave's PDO assignment and mapping over CoE during bus
+ * scan and rewrites them during configuration. These modes select that
+ * traffic for one configured slave. They map to EtherLab's ec_pdo_mode_t:
+ *
+ *   DEFAULT             EtherLab default: read during scan, always rewrite.
+ *   READ_WRITE          Same as DEFAULT, stated explicitly.
+ *   WRITE_IF_DIFFERENT  Read during scan; rewrite only what differs. Keeps
+ *                       the readback check and avoids the destructive
+ *                       zero/re-assign sweep on every activation.
+ *   WRITE               Rewrite every time without reading first.
+ *   FIXED               Never read or write; trust the configured map.
+ *
+ * FIXED and WRITE remove EtherLab's live-map verification. EtherLab builds
+ * domains and FMMUs from the *configured* PDOs, so if the slave's real map
+ * differs the process image is interpreted at the wrong offsets. Use them
+ * only for a proven, immutable map; WRITE_IF_DIFFERENT is the safe traffic
+ * reduction.
+ *
+ * The value is a policy hint for the next transport configuration apply; it
+ * is rejected with -EOPNOTSUPP on builds against EtherLab < 1.7.
+ */
+enum elc_pdo_mode {
+	ELC_PDO_MODE_DEFAULT = 0,
+	ELC_PDO_MODE_READ_WRITE = 1,
+	ELC_PDO_MODE_WRITE_IF_DIFFERENT = 2,
+	ELC_PDO_MODE_WRITE = 3,
+	ELC_PDO_MODE_FIXED = 4,
+	ELC_PDO_MODE_MAX = ELC_PDO_MODE_FIXED,
+};
+
 enum elc_config_object_kind {
 	ELC_CONFIG_OBJECT_NONE = 0,
 	ELC_CONFIG_OBJECT_SLAVE = 1,
@@ -96,6 +140,7 @@ enum elc_config_object_kind {
 	ELC_CONFIG_OBJECT_DC_POLICY = 6,
 	ELC_CONFIG_OBJECT_DOMAIN = 7,
 	ELC_CONFIG_OBJECT_DOMAIN_ASSIGNMENT = 8,
+	ELC_CONFIG_OBJECT_PDO_MODE = 9,
 };
 
 enum elc_dc_reference_mode {
@@ -298,6 +343,22 @@ struct elc_config_slave {
 	__u32 product_code;
 	__u32 revision_number;
 	__u32 flags;
+};
+
+/*
+ * Per-slave PDO handling mode (API 0.20 / ELC_CAP_PDO_MODE).
+ *
+ * config_id refers to an ELC_IOC_CONFIG_ADD_SLAVE record that already exists
+ * in the current configuration transaction. Call before
+ * ELC_IOC_CONFIG_VALIDATE. A zero-filled record selects ELC_PDO_MODE_DEFAULT.
+ */
+struct elc_config_pdo_mode {
+	__u16 struct_size;
+	__u16 api_major;
+	__u32 config_id;
+	__u8 assign_mode;
+	__u8 config_mode;
+	__u16 reserved;
 };
 
 struct elc_config_sync {
@@ -804,6 +865,8 @@ struct elc_domain_status {
 	_IOW(ELC_IOC_MAGIC, 0x2b, struct elc_config_domain)
 #define ELC_IOC_CONFIG_ASSIGN_DOMAIN \
 	_IOW(ELC_IOC_MAGIC, 0x2c, struct elc_config_domain_assignment)
+#define ELC_IOC_CONFIG_SET_PDO_MODE \
+	_IOW(ELC_IOC_MAGIC, 0x2d, struct elc_config_pdo_mode)
 #define ELC_IOC_CYCLE_ACTIVATE \
 	_IOWR(ELC_IOC_MAGIC, 0x30, struct elc_cycle_activate)
 #define ELC_IOC_CYCLE_GET_STATUS \

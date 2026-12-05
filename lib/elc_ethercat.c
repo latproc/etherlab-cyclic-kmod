@@ -333,6 +333,8 @@ int elc_config_begin(elc_handle *h)
 
 ELC_CONFIG_ADD_IMPL(config_add_slave, struct elc_config_slave,
 		      ELC_IOC_CONFIG_ADD_SLAVE)
+ELC_CONFIG_ADD_IMPL(config_set_pdo_mode, struct elc_config_pdo_mode,
+		      ELC_IOC_CONFIG_SET_PDO_MODE)
 ELC_CONFIG_ADD_IMPL(config_add_sync, struct elc_config_sync,
 		      ELC_IOC_CONFIG_ADD_SYNC)
 ELC_CONFIG_ADD_IMPL(config_add_pdo, struct elc_config_pdo,

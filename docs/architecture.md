@@ -1,6 +1,6 @@
 # Architecture
 
-## Current API 0.19 boundary
+## Current API 0.20 boundary
 
 ```text
 standalone controller
@@ -15,7 +15,8 @@ elc_ethercat.ko
     |
     | validated configuration, domains, cyclic/DC thread,
     | copied images, per-domain health and output authorities,
-    | optional setup-hold (PREOP/SAFEOP inhibit while cycling)
+    | optional setup-hold (PREOP/SAFEOP inhibit while cycling),
+    | optional PDO mode / SII cache on EtherLab 1.7+ builds
     v
 EtherLab master 0
 ```

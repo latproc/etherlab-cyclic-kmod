@@ -24,6 +24,7 @@
 #include <ecrt.h>
 
 #include "elc_ethercat_uapi.h"
+#include "elc_etherlab_features.h"
 #include "elc_etherlab_layout.h"
 #include "elc_kcompat.h"
 
@@ -209,6 +210,9 @@ struct elc_slave_node {
 	struct elc_config_slave cfg;
 	ec_slave_config_t *ec_config;
 	struct elc_domain_node *domain;
+	/* API 0.20: per-slave PDO handling policy, applied in CONFIG_APPLY. */
+	u8 pdo_assign_mode;
+	u8 pdo_config_mode;
 	atomic_t state_result;
 	atomic_t state_online;
 	atomic_t state_operational;
@@ -285,6 +289,19 @@ MODULE_PARM_DESC(cycle_cpu,
 module_param_named(cycle_fifo_priority, elc_cycle_fifo_priority, uint, 0444);
 MODULE_PARM_DESC(cycle_fifo_priority,
 		 "cyclic task SCHED_FIFO priority (0 leaves normal scheduling)");
+
+/*
+ * EtherLab 1.7 SII page cache (ELC_CAP_SII_CACHING). Bitmask of the fields
+ * used to match a cached page: 1=vendor, 2=product, 4=revision, 8=serial,
+ * 16=alias; 0 disables caching (EtherLab default). The cache and this setting
+ * live for the master's lifetime, not just this application. Non-zero on a
+ * build against EtherLab < 1.7 fails module load instead of being ignored.
+ */
+static uint elc_sii_caching;
+module_param_named(sii_caching, elc_sii_caching, uint, 0444);
+MODULE_PARM_DESC(sii_caching,
+		 "EtherLab 1.7 SII cache key bitmask (1=vendor 2=product 4=revision 8=serial 16=alias; 0=off)");
+#define ELC_SII_CACHING_MASK 0x1fU
 
 static int elc_check_header(u16 struct_size, u16 api_major,
 			      size_t expected_size);
@@ -1602,6 +1619,51 @@ out:
 	return ret;
 }
 
+/*
+ * Per-slave PDO handling mode (API 0.20). Stored now and applied when
+ * CONFIG_APPLY creates the ecrt slave configuration. Non-default modes need
+ * EtherLab 1.7; on a 1.6 build they are refused instead of ignored.
+ */
+static long elc_config_set_pdo_mode(struct elc_file *ctx, void __user *argp)
+{
+	struct elc_config_pdo_mode request;
+	struct elc_slave_node *slave;
+	int ret;
+
+	if (copy_from_user(&request, argp, sizeof(request)))
+		return -EFAULT;
+	ret = elc_check_header(request.struct_size, request.api_major,
+			       sizeof(request));
+	if (ret)
+		return ret;
+	if (request.reserved)
+		return -EINVAL;
+	if (request.assign_mode > ELC_PDO_MODE_MAX ||
+	    request.config_mode > ELC_PDO_MODE_MAX)
+		return -EINVAL;
+	if (!ELC_HAVE_PDO_MODE &&
+	    (request.assign_mode != ELC_PDO_MODE_DEFAULT ||
+	     request.config_mode != ELC_PDO_MODE_DEFAULT))
+		return -EOPNOTSUPP;
+
+	mutex_lock(&ctx->lock);
+	if (!ctx->config_started || ctx->config_validated) {
+		ret = -EINVAL;
+		goto out;
+	}
+	slave = elc_find_slave(ctx, request.config_id);
+	if (!slave) {
+		ret = -ENOENT;
+		goto out;
+	}
+	slave->pdo_assign_mode = request.assign_mode;
+	slave->pdo_config_mode = request.config_mode;
+	ret = 0;
+out:
+	mutex_unlock(&ctx->lock);
+	return ret;
+}
+
 static struct elc_slave_node *
 elc_find_slave(struct elc_file *ctx, u32 config_id)
 {
@@ -1835,6 +1897,14 @@ static long elc_config_apply(struct elc_file *ctx, void __user *argp)
 			ret = -ENOMEM;
 			result.failed_config_id = slave->cfg.config_id;
 			result.failed_object_kind = ELC_CONFIG_OBJECT_SLAVE;
+			goto out;
+		}
+		ret = elc_ecrt_slave_config_pdo_mode(slave->ec_config,
+						     slave->pdo_assign_mode,
+						     slave->pdo_config_mode);
+		if (ret) {
+			result.failed_config_id = slave->cfg.config_id;
+			result.failed_object_kind = ELC_CONFIG_OBJECT_PDO_MODE;
 			goto out;
 		}
 	}
@@ -2360,6 +2430,23 @@ static long elc_cycle_activate(struct elc_file *ctx, void __user *argp)
 	if (ret) {
 		elc_free_input_buffers(ctx);
 		elc_free_output_buffers(ctx);
+		ctx->config_poisoned = true;
+		goto out;
+	}
+
+	/*
+	 * SII page cache (EtherLab 1.7, master lifetime). Set after activation
+	 * because the API is master_op; it affects subsequent rescans and later
+	 * applications, not the scan that already happened. Always applied so
+	 * sii_caching=0 stays authoritative: activating disables a cache a
+	 * previous application enabled, rather than inheriting it silently.
+	 */
+	ret = elc_ecrt_master_sii_caching(ctx->master, elc_sii_caching);
+	if (ret) {
+		ecrt_master_deactivate(ctx->master);
+		elc_free_input_buffers(ctx);
+		elc_free_output_buffers(ctx);
+		elc_invalidate_applied_config(ctx);
 		ctx->config_poisoned = true;
 		goto out;
 	}
@@ -4704,7 +4791,9 @@ static long elc_get_capabilities(void __user *argp)
 			ELC_CAP_INPUT_HISTORY |
 			ELC_CAP_CYCLE_DC_INFO |
 			ELC_CAP_DOMAIN_OUTPUT_AUTHORITY |
-			ELC_CAP_SETUP_HOLD,
+			ELC_CAP_SETUP_HOLD |
+			(ELC_HAVE_PDO_MODE ? ELC_CAP_PDO_MODE : 0) |
+			(ELC_HAVE_SII_CACHING ? ELC_CAP_SII_CACHING : 0),
 	};
 	int ret;
 
@@ -4897,6 +4986,8 @@ static long elc_ioctl(struct file *file, unsigned int cmd,
 		return elc_config_add_domain(ctx, argp);
 	case ELC_IOC_CONFIG_ASSIGN_DOMAIN:
 		return elc_config_assign_domain(ctx, argp);
+	case ELC_IOC_CONFIG_SET_PDO_MODE:
+		return elc_config_set_pdo_mode(ctx, argp);
 	case ELC_IOC_CONFIG_VALIDATE:
 		return elc_config_validate(ctx, argp);
 	case ELC_IOC_CONFIG_APPLY:
@@ -4934,6 +5025,17 @@ static int __init elc_init(void)
 {
 	unsigned int runtime_magic;
 	int ret;
+
+	if (elc_sii_caching & ~ELC_SII_CACHING_MASK) {
+		pr_err(ELC_NAME ": sii_caching has unknown bits: 0x%x\n",
+		       elc_sii_caching);
+		return -EINVAL;
+	}
+	if (!ELC_HAVE_SII_CACHING && elc_sii_caching) {
+		pr_err(ELC_NAME
+		       ": sii_caching requires EtherLab 1.7 or later\n");
+		return -EOPNOTSUPP;
+	}
 
 	runtime_magic = ecrt_version_magic();
 	if (runtime_magic != ECRT_VERSION_MAGIC) {

@@ -187,6 +187,21 @@ The fields are `domain DOMAIN_ID` and
 the contiguous domain-segment order in the copied global process image. Files
 without these records retain the implicit single-domain compatibility mode.
 
+On a transport built against EtherLab 1.7, a per-slave PDO handling policy can
+also appear in the file:
+
+```text
+pdo_mode SLAVE_ID ASSIGN_MODE CONFIG_MODE
+```
+
+Modes are `default`, `read_write`, `write_if_different`, `write`, and `fixed`.
+`write_if_different` keeps EtherLab's scan readback but skips the destructive
+assignment/mapping rewrite when the map already matches. `write` and `fixed`
+remove the live-map verification — read `docs/uapi.md` before using them. On a
+1.6 transport the module reports no `ELC_CAP_PDO_MODE` and a non-default mode
+is refused with `EOPNOTSUPP`, so keep shared recipes on `default` unless the
+target is known to run a 1.7 build.
+
 ## Log process-data value changes
 
 `cycle-log` runs a **disarmed** cyclic session and writes only **changed**

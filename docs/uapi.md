@@ -2,7 +2,7 @@
 
 ## Status
 
-The current experimental API is version 0.19. It supports discovery, a
+The current experimental API is version 0.20. It supports discovery, a
 provisional bounded commissioning SDO batch, transactional
 slave/Sync/PDO/entry/DC configuration, domain registration, configurable
 cyclic pumping, copied process images, distributed clocks, health/fault
@@ -12,7 +12,9 @@ capability discovery, interruptible cycle notification, and optional
 authority-scoped output leases (publish/arm renew and optional timeout_ms),
 disarmed cycle-boundary period updates, per-domain output authority
 (independent arm/health and scoped publish), and setup-hold (PREOP/SAFEOP
-inhibit for ordered setup CoE while cyclic may be active).
+inhibit for ordered setup CoE while cyclic may be active), and, on builds
+against EtherLab 1.7 or later, per-slave PDO handling mode and SII cache
+control.
 
 ## Ownership and lifecycle
 
@@ -116,7 +118,12 @@ Minor versions add:
   per-domain lease via `flags` = domain_config_id;
 - 0.19: setup hold — `ELC_IOC_SETUP_HOLD_{BEGIN,RELEASE,STATUS}`, capability
   `ELC_CAP_SETUP_HOLD`, per-slave `setup_hold_active`, PREOP/SAFEOP target AL,
-  wall-time timeout and control-fd force-release while cyclic may be active.
+  wall-time timeout and control-fd force-release while cyclic may be active;
+- 0.20: EtherLab 1.7 feature control — `ELC_IOC_CONFIG_SET_PDO_MODE`
+  (`ELC_CAP_PDO_MODE`) and the `sii_caching` module parameter
+  (`ELC_CAP_SII_CACHING`). Both capability bits are reported only by builds
+  against EtherLab 1.7 or later; a non-default PDO mode is refused with
+  `EOPNOTSUPP` on 1.6 builds.
 
 Input/output structures that accept caller fields include `struct_size` and
 `api_major`. The kernel rejects an unexpected size with `EINVAL` and an
@@ -132,13 +139,16 @@ Returns `struct elc_api_version`.
 
 ### `ELC_IOC_GET_CAPABILITIES`
 
-Returns `struct elc_capabilities`. API 0.19 reports only implemented,
+Returns `struct elc_capabilities`. API 0.20 reports only implemented,
 documented features: coherent copied process images, cycle timing,
 wait-for-cycle, DC diagnostics, output leases (including publish/arm renew
 and `timeout_ms`), cycle-period updates, bounded input history,
 per-domain output authority (`ELC_CAP_DOMAIN_OUTPUT_AUTHORITY`,
-`ELC_CAP_OUTPUT_LEASE_PUBLISH_RENEW`), and setup hold (`ELC_CAP_SETUP_HOLD`).
-Scheduled output and delegated domain connections are not currently reported.
+`ELC_CAP_OUTPUT_LEASE_PUBLISH_RENEW`), setup hold (`ELC_CAP_SETUP_HOLD`),
+and, on EtherLab-1.7 builds only, `ELC_CAP_PDO_MODE` and
+`ELC_CAP_SII_CACHING`. The 1.7 bits are build properties: a controller must
+treat them as optional. Scheduled output and delegated domain connections are
+not currently reported.
 
 ### Input history
 
@@ -343,6 +353,54 @@ PDO-mapping calls. It preserves submission order and reports the object kind
 and configuration ID at which construction failed. It does not create a
 domain, register entries, activate the master, or communicate the configuration
 to a slave.
+
+### `ELC_IOC_CONFIG_SET_PDO_MODE` (API 0.20)
+
+Selects how EtherLab reads and writes one configured slave's PDO assignment
+and mapping. `config_id` must already exist in the transaction and the call
+must precede `CONFIG_VALIDATE`. A zero-filled `struct elc_config_pdo_mode`
+selects the EtherLab default.
+
+| `enum elc_pdo_mode` | Scan read | Configuration write |
+|---|---|---|
+| `ELC_PDO_MODE_DEFAULT` | EtherLab default | EtherLab default |
+| `ELC_PDO_MODE_READ_WRITE` | yes | always |
+| `ELC_PDO_MODE_WRITE_IF_DIFFERENT` | yes | only what differs |
+| `ELC_PDO_MODE_WRITE` | no | always |
+| `ELC_PDO_MODE_FIXED` | no | never |
+
+The mode is applied in `CONFIG_APPLY` through
+`ecrt_slave_config_pdo_mode()`; a failure reports
+`ELC_CONFIG_OBJECT_PDO_MODE` and the config ID. The read side of the mode only
+affects a slave that is scanned after the configuration is created, so on a
+first activation after the idle master has already scanned, only the write
+behaviour changes. `WRITE_IF_DIFFERENT` therefore keeps the readback check and
+skips the destructive zero/re-assign rewrite when the read state already
+matches — the supported traffic and reliability improvement.
+
+`WRITE` and `FIXED` remove EtherLab's live-map verification. EtherLab builds
+domains and FMMUs from the configured PDOs, so a slave whose real map differs
+is then interpreted at the wrong process-image offsets. Use them only for a
+proven, immutable map; a wrong revision-selected map must fail, not be
+silently trusted.
+
+These modes require EtherLab 1.7. On a 1.6 build `ELC_CAP_PDO_MODE` is absent
+and a non-default request returns `EOPNOTSUPP`; `ELC_PDO_MODE_DEFAULT` remains
+accepted.
+
+### SII cache (`sii_caching`, API 0.20)
+
+`ELC_CAP_SII_CACHING` reports that the loadable module was built against
+EtherLab 1.7 and accepts the `sii_caching` module parameter (0444, loaded):
+a bitmask of 1=vendor, 2=product, 4=revision, 8=serial, 16=alias; 0 disables
+caching. The parameter is applied on every activation, after
+`ecrt_master_activate()`, so it stays authoritative: a zero value also disables
+a cache a previous application left enabled on the master. The EtherLab cache
+and setting last for the master's lifetime, not just this application. Nonzero
+on an EtherLab 1.6 build fails module load with `EOPNOTSUPP` rather than being
+ignored. The cache is keyed only by the selected fields: include revision, and
+serial if a replacement can share vendor/product/revision with different SII
+contents.
 
 EtherLab has no public operation for removing one partially constructed slave
 configuration. Consequently, an apply failure poisons the current control

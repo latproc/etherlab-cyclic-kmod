@@ -131,6 +131,7 @@ enum record_kind {
 	RECORD_DC_POLICY,
 	RECORD_DOMAIN,
 	RECORD_DOMAIN_ASSIGNMENT,
+	RECORD_PDO_MODE,
 };
 
 struct record {
@@ -144,6 +145,7 @@ struct record {
 		struct elc_config_dc_policy dc_policy;
 		struct elc_config_domain domain;
 		struct elc_config_domain_assignment domain_assignment;
+		struct elc_config_pdo_mode pdo_mode;
 	};
 };
 
@@ -294,6 +296,23 @@ static int parse_watchdog(const char *text, uint8_t *watchdog)
 		*watchdog = ELC_WD_ENABLE;
 	else if (!strcmp(text, "disable"))
 		*watchdog = ELC_WD_DISABLE;
+	else
+		return -1;
+	return 0;
+}
+
+static int parse_pdo_mode(const char *text, uint8_t *mode)
+{
+	if (!strcmp(text, "default"))
+		*mode = ELC_PDO_MODE_DEFAULT;
+	else if (!strcmp(text, "read_write"))
+		*mode = ELC_PDO_MODE_READ_WRITE;
+	else if (!strcmp(text, "write_if_different"))
+		*mode = ELC_PDO_MODE_WRITE_IF_DIFFERENT;
+	else if (!strcmp(text, "write"))
+		*mode = ELC_PDO_MODE_WRITE;
+	else if (!strcmp(text, "fixed"))
+		*mode = ELC_PDO_MODE_FIXED;
 	else
 		return -1;
 	return 0;
@@ -467,6 +486,20 @@ static int parse_record(char *line, struct record *record)
 		if (parse_u64(tokens[2], UINT32_MAX, &value))
 			return -1;
 		record->dc_policy.reference_slave_config_id = value;
+		return 1;
+	}
+
+	if (!strcmp(tokens[0], "pdo_mode") && count == 4) {
+		record->kind = RECORD_PDO_MODE;
+		record->pdo_mode.struct_size = sizeof(record->pdo_mode);
+		record->pdo_mode.api_major = ELC_API_VERSION_MAJOR;
+		if (parse_u64(tokens[1], UINT32_MAX, &value))
+			return -1;
+		record->pdo_mode.config_id = value;
+		if (parse_pdo_mode(tokens[2], &record->pdo_mode.assign_mode))
+			return -1;
+		if (parse_pdo_mode(tokens[3], &record->pdo_mode.config_mode))
+			return -1;
 		return 1;
 	}
 
@@ -924,6 +957,8 @@ static int submit_record(elc_handle *h, const struct record *record)
 		return lib_ret(elc_config_add_dc(h, &record->dc));
 	case RECORD_DC_POLICY:
 		return lib_ret(elc_config_add_dc_policy(h, &record->dc_policy));
+	case RECORD_PDO_MODE:
+		return lib_ret(elc_config_set_pdo_mode(h, &record->pdo_mode));
 	case RECORD_DOMAIN:
 		return lib_ret(elc_config_add_domain(h, &record->domain));
 	case RECORD_DOMAIN_ASSIGNMENT:

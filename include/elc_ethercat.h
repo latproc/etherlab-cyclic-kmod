@@ -102,6 +102,15 @@ int elc_setup_hold_status(elc_handle *h, struct elc_setup_hold_status *st);
 int elc_config_begin(elc_handle *h);
 int elc_config_add_slave(elc_handle *h,
 			   const struct elc_config_slave *slave);
+/*
+ * Per-slave PDO handling mode (API 0.20 / ELC_CAP_PDO_MODE). config_id must
+ * already exist in the current transaction and this must be called before
+ * elc_config_validate(). Non-default modes return -EOPNOTSUPP when the module
+ * was built against EtherLab < 1.7. Read the FIXED/WRITE warning in
+ * elc_ethercat_uapi.h before using them.
+ */
+int elc_config_set_pdo_mode(elc_handle *h,
+			      const struct elc_config_pdo_mode *mode);
 int elc_config_add_sync(elc_handle *h, const struct elc_config_sync *sync);
 int elc_config_add_pdo(elc_handle *h, const struct elc_config_pdo *pdo);
 int elc_config_add_entry(elc_handle *h,

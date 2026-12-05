@@ -1154,6 +1154,39 @@ on the console EL2034 fixture (pos 15):
 Policy and client checklist: [`client-slave-recovery.md`](client-slave-recovery.md)
 §9. Normative ABI: [`uapi.md`](uapi.md).
 
+## API 0.20 EtherLab 1.7 feature control
+
+API 0.20 adds two compile-gated features. They are present only when the module
+is built against EtherLab 1.7 or later, so the same UAPI number covers two
+capability sets.
+
+- `ELC_IOC_CONFIG_SET_PDO_MODE` / `ELC_CAP_PDO_MODE`: per-slave PDO handling
+  mode, applied in `CONFIG_APPLY` through `ecrt_slave_config_pdo_mode()`.
+  `WRITE_IF_DIFFERENT` keeps the scan readback and skips the rewrite when the
+  map already matches; `FIXED`/`WRITE` remove the live-map verification.
+- `sii_caching` module parameter / `ELC_CAP_SII_CACHING`: EtherLab 1.7 SII
+  page-cache key (1=vendor 2=product 4=revision 8=serial 16=alias; 0=off),
+  applied after activation. Nonzero fails module load on a 1.6 build.
+
+**Build matrix (2026-12-05, no hardware):** source and header-only builds pass
+against EtherLab 1.6.9 (`b709e58`) and `stable-1.7` (`b51e2bb`) on Linux
+6.12.117 headers. The 1.6 object has no reference to either 1.7 symbol; the
+1.7 object references both. `make test-etherlab-layout` and
+`make test-build-contract` pass on both.
+
+**ABI test additions (`cycle-abi`/`elc_abi_test`):** pdo mode before
+`CONFIG_BEGIN` → `EINVAL`; unknown slave → `ENOENT`; reserved field and
+out-of-range mode → `EINVAL`; on a build without `ELC_CAP_PDO_MODE` a
+non-default mode → `EOPNOTSUPP` while `DEFAULT` is accepted. The capability
+check now requires the common set and reports the two 1.7 bits as optional
+instead of requiring an exact mask.
+
+**Hardware still required before a plant uses either:** full-topology
+activation with `WRITE_IF_DIFFERENT`, a drive power cycle (rescan + re-arm),
+a configuration-failure retry (the cached scan state may make
+`WRITE_IF_DIFFERENT` skip a needed repair), and a rescan timing comparison with
+and without `sii_caching`. Until then both stay off by default.
+
 ## API 0.18 hang-failsafe output lease
 
 API 0.18 advertises `ELC_CAP_OUTPUT_LEASE_PUBLISH_RENEW` and extends the 0.14

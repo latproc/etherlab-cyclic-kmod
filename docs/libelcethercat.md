@@ -1,6 +1,6 @@
 # libelcethercat — Generic User-Space Library API
 
-**Status:** Phase 7 library tracks UAPI 0.19. Sources live under `lib/`
+**Status:** Phase 7 library tracks UAPI 0.20. Sources live under `lib/`
 and `include/elc_ethercat.h`. This document remains the public contract;
 keep it aligned when the API changes.
 
@@ -271,6 +271,7 @@ backoff. That policy lives in the client — see
 |----------|-----------|
 | `elc_config_begin(h)` | Start pending configuration. |
 | `elc_config_add_slave(h, const struct elc_config_slave *)` | |
+| `elc_config_set_pdo_mode(h, const struct elc_config_pdo_mode *)` | API 0.20: per-slave PDO read/write policy; call before validate. `EOPNOTSUPP` for non-default modes on EtherLab 1.6 builds. |
 | `elc_config_add_sync(h, const struct elc_config_sync *)` | |
 | `elc_config_add_pdo(h, const struct elc_config_pdo *)` | |
 | `elc_config_add_entry(h, const struct elc_config_entry *)` | Application entries need nonzero `entry_id`. Padding uses `0x0000:00` and `entry_id=0`. |
@@ -373,7 +374,7 @@ helpers.
 | Cycle | `CYCLE_ACTIVATE`, `CYCLE_DEACTIVATE`, `CYCLE_STATUS`, `CYCLE_WAIT`, `CYCLE_INFO`, `CYCLE_SET_PERIOD` |
 | Images | `GET_INPUT_SNAPSHOT`, `PUBLISH_OUTPUT`, `ARM`, `DISARM` |
 | Status | `GET_IO_STATUS`, `GET_CONFIG_SLAVE_STATUS`, `GET_DOMAIN_STATUS`, `GET_DC_STATUS` |
-| Lease / history / domain output / hold | as in `elc_ethercat_uapi.h` for API 0.14–0.19 |
+| Lease / history / domain output / hold / pdo mode | as in `elc_ethercat_uapi.h` for API 0.14–0.20 |
 
 Normative field semantics remain in [`uapi.md`](uapi.md). The library
 must zero structures and set `struct_size` / `api_major` correctly.
@@ -492,7 +493,7 @@ ioctl glue.
 | What is this project? | Generic kernel EtherCAT cyclic transport + UAPI + tools + library |
 | Who is the library for? | Any userspace controller or tool |
 | Where does it live? | `lib/` in this repository; installable headers + `libelcethercat` |
-| API language? | C wrapping UAPI 0.19 |
+| API language? | C wrapping UAPI 0.20 |
 | What stays out of the library? | Device recipes, ESI parsing, machine semantics, arm policy meaning |
 | Hard exclusivity rule? | One master-0 application owner: this control fd **or** another EtherLab client |
 

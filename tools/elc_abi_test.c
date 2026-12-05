@@ -93,6 +93,13 @@ int main(int argc, char **argv)
 		.vendor_id = 1,
 		.product_code = 1,
 	};
+	struct elc_config_pdo_mode pdo_mode = {
+		.struct_size = sizeof(pdo_mode),
+		.api_major = ELC_API_VERSION_MAJOR,
+		.config_id = 1,
+		.assign_mode = ELC_PDO_MODE_WRITE_IF_DIFFERENT,
+		.config_mode = ELC_PDO_MODE_WRITE_IF_DIFFERENT,
+	};
 	struct elc_config_sync config_sync = {
 		.struct_size = sizeof(config_sync),
 		.api_major = ELC_API_VERSION_MAJOR,
@@ -292,29 +299,31 @@ int main(int argc, char **argv)
 		fprintf(stderr, "FAIL: capabilities query: %s\n",
 			strerror(errno));
 		failures++;
-	} else if ((capabilities.capabilities &
-		    (ELC_CAP_COHERENT_PROCESS_IMAGE |
-		     ELC_CAP_CYCLE_TIMING | ELC_CAP_CYCLE_WAIT |
-		     ELC_CAP_DC_DIAGNOSTICS |
-		     ELC_CAP_OUTPUT_LEASE |
-		     ELC_CAP_OUTPUT_LEASE_PUBLISH_RENEW |
-		     ELC_CAP_CYCLE_PERIOD_UPDATE |
-		     ELC_CAP_INPUT_HISTORY |
-		     ELC_CAP_DOMAIN_OUTPUT_AUTHORITY |
-		     ELC_CAP_SETUP_HOLD)) !=
-		   (ELC_CAP_COHERENT_PROCESS_IMAGE |
-		    ELC_CAP_CYCLE_TIMING | ELC_CAP_CYCLE_WAIT |
-		    ELC_CAP_DC_DIAGNOSTICS |
-		    ELC_CAP_OUTPUT_LEASE |
-		    ELC_CAP_OUTPUT_LEASE_PUBLISH_RENEW |
-		    ELC_CAP_CYCLE_PERIOD_UPDATE |
-		    ELC_CAP_INPUT_HISTORY |
-		    ELC_CAP_DOMAIN_OUTPUT_AUTHORITY |
-		    ELC_CAP_SETUP_HOLD)) {
-		fprintf(stderr, "FAIL: required capability bits missing\n");
-		failures++;
 	} else {
-		printf("PASS: API 0.19 capabilities reported\n");
+		const uint64_t required =
+			ELC_CAP_COHERENT_PROCESS_IMAGE |
+			ELC_CAP_CYCLE_TIMING | ELC_CAP_CYCLE_WAIT |
+			ELC_CAP_DC_DIAGNOSTICS |
+			ELC_CAP_OUTPUT_LEASE |
+			ELC_CAP_OUTPUT_LEASE_PUBLISH_RENEW |
+			ELC_CAP_CYCLE_PERIOD_UPDATE |
+			ELC_CAP_INPUT_HISTORY |
+			ELC_CAP_DOMAIN_OUTPUT_AUTHORITY |
+			ELC_CAP_SETUP_HOLD;
+
+		if ((capabilities.capabilities & required) != required) {
+			fprintf(stderr,
+				"FAIL: required capability bits missing\n");
+			failures++;
+		} else {
+			printf("PASS: API 0.20 required capabilities reported\n");
+		}
+		/* EtherLab-1.7 builds add these; older builds must not. */
+		printf("INFO: EtherLab 1.7 features: pdo_mode=%s sii_caching=%s\n",
+		       capabilities.capabilities & ELC_CAP_PDO_MODE ?
+			       "yes" : "no",
+		       capabilities.capabilities & ELC_CAP_SII_CACHING ?
+			       "yes" : "no");
 	}
 
 	cycle_info.flags = 1;
@@ -495,6 +504,11 @@ int main(int argc, char **argv)
 				 ioctl(fd, ELC_IOC_CONFIG_ASSIGN_DOMAIN,
 				       &domain_assignment),
 				 EINVAL);
+	errno = 0;
+	failures += expect_errno("pdo mode before begin",
+				 ioctl(fd, ELC_IOC_CONFIG_SET_PDO_MODE,
+				       &pdo_mode),
+				 EINVAL);
 
 	config_begin.reserved = 1;
 	errno = 0;
@@ -594,6 +608,48 @@ int main(int argc, char **argv)
 				 ioctl(fd, ELC_IOC_CONFIG_ADD_SLAVE,
 				       &config_slave),
 				 EEXIST);
+	pdo_mode.config_id = 99;
+	errno = 0;
+	failures += expect_errno("pdo mode unknown slave",
+				 ioctl(fd, ELC_IOC_CONFIG_SET_PDO_MODE,
+				       &pdo_mode),
+				 ENOENT);
+	pdo_mode.config_id = 1;
+	pdo_mode.reserved = 1;
+	errno = 0;
+	failures += expect_errno("pdo mode reserved field",
+				 ioctl(fd, ELC_IOC_CONFIG_SET_PDO_MODE,
+				       &pdo_mode),
+				 EINVAL);
+	pdo_mode.reserved = 0;
+	pdo_mode.assign_mode = ELC_PDO_MODE_MAX + 1;
+	errno = 0;
+	failures += expect_errno("pdo mode invalid assignment mode",
+				 ioctl(fd, ELC_IOC_CONFIG_SET_PDO_MODE,
+				       &pdo_mode),
+				 EINVAL);
+	pdo_mode.assign_mode = ELC_PDO_MODE_WRITE_IF_DIFFERENT;
+	if (capabilities.capabilities & ELC_CAP_PDO_MODE) {
+		if (ioctl(fd, ELC_IOC_CONFIG_SET_PDO_MODE, &pdo_mode) < 0) {
+			fprintf(stderr, "FAIL: valid pdo mode: %s\n",
+				strerror(errno));
+			failures++;
+		}
+	} else {
+		errno = 0;
+		failures += expect_errno("pdo mode without EtherLab 1.7",
+					 ioctl(fd,
+					       ELC_IOC_CONFIG_SET_PDO_MODE,
+					       &pdo_mode),
+					 EOPNOTSUPP);
+		pdo_mode.assign_mode = ELC_PDO_MODE_DEFAULT;
+		pdo_mode.config_mode = ELC_PDO_MODE_DEFAULT;
+		if (ioctl(fd, ELC_IOC_CONFIG_SET_PDO_MODE, &pdo_mode) < 0) {
+			fprintf(stderr, "FAIL: default pdo mode: %s\n",
+				strerror(errno));
+			failures++;
+		}
+	}
 	config_dc.assign_activate = 0;
 	errno = 0;
 	failures += expect_errno("zero DC AssignActivate",
