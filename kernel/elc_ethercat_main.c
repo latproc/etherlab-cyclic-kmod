@@ -1641,10 +1641,6 @@ static long elc_config_set_pdo_mode(struct elc_file *ctx, void __user *argp)
 	if (request.assign_mode > ELC_PDO_MODE_MAX ||
 	    request.config_mode > ELC_PDO_MODE_MAX)
 		return -EINVAL;
-	if (!ELC_HAVE_PDO_MODE &&
-	    (request.assign_mode != ELC_PDO_MODE_DEFAULT ||
-	     request.config_mode != ELC_PDO_MODE_DEFAULT))
-		return -EOPNOTSUPP;
 
 	mutex_lock(&ctx->lock);
 	if (!ctx->config_started || ctx->config_validated) {
@@ -1654,6 +1650,13 @@ static long elc_config_set_pdo_mode(struct elc_file *ctx, void __user *argp)
 	slave = elc_find_slave(ctx, request.config_id);
 	if (!slave) {
 		ret = -ENOENT;
+		goto out;
+	}
+	/* Capability last: state and reference errors are reported first. */
+	if (!ELC_HAVE_PDO_MODE &&
+	    (request.assign_mode != ELC_PDO_MODE_DEFAULT ||
+	     request.config_mode != ELC_PDO_MODE_DEFAULT)) {
+		ret = -EOPNOTSUPP;
 		goto out;
 	}
 	slave->pdo_assign_mode = request.assign_mode;
